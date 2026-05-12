@@ -1,0 +1,96 @@
+---
+title: "EV Charging Infrastructure & Electricity Prices"
+author: "Ibrahim Samer Hamdeh"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+setwd("/Users/laylahamdeh/Documents/GitHub/final-project-Ibro426")
+```
+
+## Setup
+
+```{r libraries}
+# installing everything i need
+install.packages("tidyverse", repos = "http://cran.us.r-project.org")
+install.packages("stargazer", repos = "http://cran.us.r-project.org")
+install.packages("sandwich", repos = "http://cran.us.r-project.org")
+install.packages("lmtest", repos = "http://cran.us.r-project.org")
+
+# loading the libraries
+library(tidyverse)
+library(stargazer)
+library(sandwich)
+library(lmtest)
+```
+
+## Load Data
+
+```{r load}
+# loading in my dataset
+df <- read.csv("ev_charging_dataset.csv")
+
+# quick look at the data
+head(df)
+```
+
+## Regression 1 — Basic OLS
+
+```{r ols}
+# basic OLS with more than 3 variables
+# added dcfast_share and pct_no_vehicle to strengthen the model
+ols <- lm(chargers_per_100k ~ elec_price_cents_kwh + gas_price_per_gallon +
+ln_median_income + pct_drive_alone + pct_bachelors +
+dcfast_share + pct_no_vehicle, data = df)
+summary(ols)
+```
+
+## Regression 2 — Filtered Dataset (High Price States)
+
+```{r ols2}
+# filtered dataset — only states with above average electricity prices
+# seeing if the price effect is stronger when electricity is already expensive
+df_highprice <- df %>% filter(elec_price_cents_kwh > mean(elec_price_cents_kwh))
+
+ols2 <- lm(chargers_per_100k ~ elec_price_cents_kwh + gas_price_per_gallon +
+ln_median_income + pct_drive_alone + pct_bachelors +
+dcfast_share + pct_no_vehicle, data = df_highprice)
+summary(ols2)
+```
+
+## Regression 3 — Preferred Model (State and Year Fixed Effects)
+
+```{r ols3}
+# preferred regression — state and year fixed effects
+# state FE soaks up anything permanently different about each state
+# year FE controls for national shocks like COVID or federal EV policy
+df$state <- factor(df$state)
+df$year <- factor(df$year)
+
+ols3 <- lm(chargers_per_100k ~ elec_price_cents_kwh + gas_price_per_gallon +
+ln_median_income + pct_drive_alone + pct_bachelors +
+dcfast_share + pct_no_vehicle + factor(state) + factor(year), data = df)
+summary(ols3)
+```
+
+## Regression Table
+
+```{r stargazer, results='asis'}
+# stargazer table — all three models side by side
+stargazer(ols, ols2, ols3,
+type = "html",
+title = "EV Charging Infrastructure Regressions",
+column.labels = c("OLS", "High Price States", "Fixed Effects"),
+omit = c("state", "year"),
+add.lines = list(c("State FE", "No", "No", "Yes"),
+c("Year FE", "No", "No", "Yes")),
+omit.stat = c("f", "ser"),
+dep.var.labels = "Chargers per 100k People",
+covariate.labels = c("Electricity Price (cents/kWh)", "Gas Price ($/gal)",
+"Log Median Income", "Pct Drive Alone",
+"Pct Bachelors Degree", "DC Fast Share",
+"Pct No Vehicle"),
+notes = "Model 2 filtered to states above mean electricity price")
+```
